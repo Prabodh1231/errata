@@ -37,9 +37,9 @@
 
 ## Before submitting
 
-- [ ] Create the public GitHub repo and push.
+- [x] Create the public GitHub repo and push.
 - [ ] Add topics `relate` and `relate-neo4j-hackathon` (gear icon next to *About*).
 - [ ] Enable GitHub Pages (Settings → Pages → Source: GitHub Actions) and put the live URL in the README.
-- [ ] Replace `<this repo>` in the README's clone command.
+- [x] Replace `<this repo>` in the README's clone command.
 - [ ] Record the video (1-2 min), upload it publicly, and link it on Devpost.
 - [ ] On a fresh clone: `pip install -e ".[dev]"`, `npm --prefix web install`, then `python scripts/verify.py`. It should report all checks passed.

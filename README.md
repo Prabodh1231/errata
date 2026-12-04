@@ -66,7 +66,7 @@ Relate capabilities used: single-file `.rl` store, read-only opens, explicit tra
 Prerequisites: Python 3.10+. Optional: the `relate` CLI for raw Cypher against the file, and Node 20+ for the browser explorer and the Python-vs-WASM parity check.
 
 ```bash
-git clone <this repo> errata && cd errata
+git clone https://github.com/Prabodh1231/errata.git && cd errata
 python -m venv .venv
 # Windows: .venv\Scripts\activate      macOS / Linux: source .venv/bin/activate
 pip install -e ".[dev]"

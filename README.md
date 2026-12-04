@@ -2,6 +2,8 @@
 
 One sealed Relate graph file per exam cycle that traces any mark correction to every scholarship, prerequisite, certificate and rupee of redress it touches, verifiable offline by anyone who has the file.
 
+**Try it in your browser, no install:** https://prabodh1231.github.io/errata/ (Relate runs as WebAssembly in the page; start with [the 11-second batch](https://prabodh1231.github.io/errata/#/batch/BATCH-CS204-B3) or [the stale certificate](https://prabodh1231.github.io/errata/#/cert/CERT-2026-0142)).
+
 | Batch blast radius & escrow | Certificate verifier |
 |---|---|
 | [![Batch blast radius](docs/screenshots/batch.png)](docs/screenshots/batch.png) | [![Certificate verifier](docs/screenshots/cert.png)](docs/screenshots/cert.png) |
@@ -100,7 +102,7 @@ The `errata` entry runs `python`, so start Claude Code from a shell where the `.
 
 `errata verify-cert` exits `0` for VALID, `3` for STALE and `4` for INVALID, so it can gate a script. Pass `--document cert.json` to check a presented document against the hash on file.
 
-**Browser explorer (no install).** `web/` loads the same graph into `@relate/relate-wasm` in a Web Worker. It shows three tabs (batch blast radius & escrow, student explain, certificate verifier), and every panel displays the exact Cypher and its engine time. Locally: `npm --prefix web install && npm --prefix web run dev`. The WebAssembly build opens `:memory:` and OPFS stores, not `.rl` files, so the page loads a canonical JSON export of the sealed file. Its fingerprint is shown in the header.
+**Browser explorer (no install), live at https://prabodh1231.github.io/errata/.** `web/` loads the same graph into `@relate/relate-wasm` in a Web Worker. It shows three tabs (batch blast radius & escrow, student explain, certificate verifier), and every panel displays the exact Cypher and its engine time. Locally: `npm --prefix web install && npm --prefix web run dev`. The WebAssembly build opens `:memory:` and OPFS stores, not `.rl` files, so the page loads a canonical JSON export of the sealed file. Its fingerprint is shown in the header.
 
 To rebuild the store yourself: `python scripts/generate_cycle.py`. It writes the `.rl`, `.sha256`, `.fingerprint` and the web export.
 

@@ -1,0 +1,5 @@
+# The sealed store and its exports are checked by SHA-256: never rewrite their bytes.
+*.rl binary
+*.seed.json -text
+*.sha256 -text
+*.fingerprint -text

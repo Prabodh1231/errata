@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+
+# relate side files: a store under construction, and the HTTP serve token
+*.building.rl
+*.auth-token
+
+# scratch output of the verification harness
+.verify/
+
+# web
+web/node_modules/
+web/dist/
+web/public/data/synthetic.seed.json

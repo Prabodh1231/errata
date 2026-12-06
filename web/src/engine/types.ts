@@ -34,7 +34,7 @@ export interface Envelope extends Partial<Timings> {
   planCache?: string;
 }
 
-// ---- Seed: the JSON the worker bulk-loads (export it with scripts/export_seed.py) ----
+// ---- Seed: the JSON the worker bulk-loads (written by scripts/generate.py) ----
 
 export type SeedId = number | string;
 
@@ -53,7 +53,7 @@ export interface SeedRelationship {
 }
 
 export interface GraphSeed {
-  format?: string; // "errata-seed/v1"
+  format?: string; // "tracegraph-seed/v1"
   nodes: SeedNode[];
   relationships: SeedRelationship[];
   /** Cypher schema statements (indexes, constraints) run after the data loads. */

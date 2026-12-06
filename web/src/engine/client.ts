@@ -1,6 +1,6 @@
 // Promise wrapper around relate.worker.ts.
 //
-//   const engine = createEngine('./data/exam.seed.json');
+//   const engine = createEngine('./data/kvu_2026.seed.json');
 //   const stats = await engine.ready;                  // LoadStats
 //   const { envelope, elapsedMs } = await engine.query('MATCH (n) RETURN count(n) AS n');
 //   envelope.rows, envelope.timings.elapsed_ms

@@ -3,7 +3,18 @@
 // and highlights the path through a node: everything upstream and downstream.
 import { useEffect, useMemo, useState } from 'react';
 
-export type Tone = 'neutral' | 'fault' | 'stale' | 'ok' | 'muted' | 'staff';
+export type Tone =
+  | 'neutral'
+  | 'fault'
+  | 'stale'
+  | 'ok'
+  | 'muted'
+  | 'staff'
+  /** Workflow states: out of order, waiting, skipped (no record), not required. */
+  | 'order'
+  | 'wait'
+  | 'missing'
+  | 'ghost';
 
 export interface GraphNode {
   id: string;
@@ -43,6 +54,8 @@ interface GraphProps {
   focus?: string | null;
   edgeLabels?: 'always' | 'active' | 'never';
   onPick?: (id: string | null) => void;
+  /** Called with the node under the pointer or keyboard focus. */
+  onHover?: (id: string | null) => void;
 }
 
 const PAD_X = 9;
@@ -132,6 +145,7 @@ export function Graph({
   focus = null,
   edgeLabels = 'active',
   onPick,
+  onHover,
 }: GraphProps) {
   const [hover, setHover] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -282,10 +296,22 @@ export function Graph({
               role="button"
               aria-pressed={pinned === n.id}
               aria-label={n.tooltip ?? text}
-              onMouseEnter={() => setHover(n.id)}
-              onMouseLeave={() => setHover(null)}
-              onFocus={() => setHover(n.id)}
-              onBlur={() => setHover(null)}
+              onMouseEnter={() => {
+                setHover(n.id);
+                onHover?.(n.id);
+              }}
+              onMouseLeave={() => {
+                setHover(null);
+                onHover?.(null);
+              }}
+              onFocus={() => {
+                setHover(n.id);
+                onHover?.(n.id);
+              }}
+              onBlur={() => {
+                setHover(null);
+                onHover?.(null);
+              }}
               onClick={(ev) => {
                 ev.stopPropagation();
                 pick(pinned === n.id ? null : n.id);

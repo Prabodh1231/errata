@@ -1,21 +1,26 @@
-# Errata explorer
+# TraceGraph explorer
 
-A zero-install, static page that loads the sealed exam cycle (`data/exam_cycle_2026.rl`)
-into relate, running as WebAssembly in a worker, and explores it with the same named Cypher
-queries the CLI and MCP server run. Nothing leaves the browser.
+A zero-install, static page that loads the sealed TraceGraph store (`data/kvu_2026.rl`, Kaveri Valley
+University, synthetic) into Relate, running as WebAssembly in a Web Worker, and explores it with the same
+named Cypher queries the CLI and the MCP server run. Nothing leaves the browser, and no AI runs on the page.
 
-| Tab | What it answers | Named queries |
-| --- | --- | --- |
-| Batch blast radius & escrow | Who entered and approved a batch, everything downstream of it, which clerk/verifier pair rushes, where the redress money went | `batch_root_cause`, `batch_blast_summary`, `batch_blast_radius`, `staff_pairs`, `escrow_summary`, `escrow_breakdown`, `escrow_by_root_cause` |
-| Student explain | Every version of a student's record, the correction chains, disputes and what they paid | `student_profile`, `student_records`, `student_chains`, `student_standings`, `student_entitlements`, `student_disputes`, `student_certificates` |
-| Certificate verifier | Is a presented certificate VALID, STALE or INVALID, and the correction path that made it stale | `certificate_provenance` |
+| Screen | Route | What it answers | Named queries |
+| --- | --- | --- | --- |
+| Dashboard | `#/dashboard` | Where work piles up, who holds overdue files, which patterns recur across applications | `dashboard_kpis`, `finding_patterns`, `department_load`, `bottleneck_employees`, `bottleneck_steps`, `shared_documents`, `uncovered_absences` |
+| Graph explorer | `#/explore/<id>` | Start from any node; expand, collapse, drag, zoom, search; properties and context for the selected node | `node`, `neighbours`, `search`, plus `employee_profile` + `employee_actions` (employees), `document_impact` (documents), `case_file` (cases) |
+| Case file | `#/case/<app_id>` | The application, rule-based findings with their evidence highlighted in a focused drawing, the evidence list, and questions to ask Claude over MCP | `application_summary`, `findings`, `application_graph` |
+| Timeline | `#/timeline/<app_id>` | Who recorded what and when, status changes, handoffs, documents; gaps drawn to scale | `application_summary`, `application_timeline`, `workflow_comparison` |
+| Workflow | `#/workflow/<app_id>` | Expected steps beside what was recorded: done, late, out of order, skipped, waiting, overdue | `application_summary`, `workflow_comparison`, `application_timeline` |
 
-Screenshots: [`docs/screenshots/batch.png`](../docs/screenshots/batch.png),
-[`student.png`](../docs/screenshots/student.png), [`cert.png`](../docs/screenshots/cert.png).
+The default route is `#/case/SCH-1024`. The **Application** picker in the navigation (named query
+`applications`) switches the application the case file, timeline and workflow screens look at.
 
-Every panel has a **Cypher** drawer with the exact query, its parameters and the engine time
-(`timings.elapsed_ms`). **Query console** runs free-form, read-only Cypher against the same store.
-Deep links: `#/batch/BATCH-CS204-B3`, `#/student/STU-0142`, `#/cert/CERT-2026-0142`.
+Every panel has a **Cypher** drawer with the exact named query, its parameters, the row count and the
+engine's own time (`timings.elapsed_ms`). **Query console** (top right) runs free-form, read-only Cypher
+against the same store; any named query can be opened in it and edited.
+
+Findings and patterns are rule-based leads for review, not proof of misconduct. The page says what was
+recorded and what has no record; it never decides who is at fault.
 
 ## Run it
 
@@ -28,66 +33,57 @@ npm run preview    # serve web/dist on http://localhost:4173
 npm run lint
 ```
 
-`predev` and `prebuild` run `npm run sync-data` first (see below), so a stale or mismatched
-data folder fails the build instead of shipping.
+`predev` and `prebuild` run `npm run sync-data` first (see below), so a stale or mismatched data folder
+fails the build instead of shipping.
 
 ## Where the data comes from
 
-`python scripts/generate_cycle.py` (repo root) builds the store and writes the browser copies:
+`python scripts/generate.py` (repo root) builds the store and writes the browser copies:
 
-- `public/data/exam_cycle_2026.seed.json`: the graph as canonical JSON (`errata-seed/v1`),
-  which the worker bulk-loads. The WASM build cannot open `.rl` files, hence the seed.
-- `public/data/queries.json`: the named queries exported from `src/errata/queries.py`. The page
-  only ever runs these strings; there is no hand-written duplicate Cypher in the UI.
+- `public/data/kvu_2026.seed.json`: the graph as canonical JSON (`tracegraph-seed/v1`), which the worker
+  bulk-loads with batched `UNWIND`. The WASM build cannot open `.rl` files, hence the seed.
+- `public/data/queries.json`: the named queries exported from `src/tracegraph/queries.py`. The page only
+  runs these strings by name; there is no hand-written Cypher in the screens.
 
-`scripts/sync-data.mjs` copies `data/exam_cycle_2026.fingerprint` and `.sha256` next to the seed
-and checks that the seed's graph content hashes to that fingerprint. At runtime the worker
-recomputes the same SHA-256 in the browser; the header shows the fingerprint, whether it
-matches, and the load time split into engine start, download and graph build.
-
-`scripts/export_seed.py` exports any relate store to the seed format by hand;
-`scripts/gen-synthetic-seed.mjs` writes a throwaway benchmark seed (gitignored).
+`scripts/sync-data.mjs` copies `data/kvu_2026.fingerprint` and `.sha256` next to the seed, checks that the
+seed's graph content hashes to that fingerprint, and that `queries.json` has every query the screens use.
+At runtime the worker recomputes the same SHA-256 in the browser; the header shows the graph size, the
+load time (engine start, download, graph build), the fingerprint and whether it matches the sealed store,
+and the snapshot time every waiting time is measured at (30 Sep 2026, 18:00 UTC).
 
 ## Parity with Python
 
 ```sh
-node web/scripts/run_queries.mjs <seed.json> <queries.json> <out.json>
-npm run run-queries   # the exam cycle, written to ../.verify/wasm.json
+npm run run-queries   # every named query on the WASM engine in Node -> ../.verify/wasm.json
 ```
 
-Runs every named query with its default parameters in Node against the same WASM engine and
-writes `{name: {rows, elapsed_ms}}` (creating the output folder). `scripts/verify.py` compares
-that file with the Python results row for row.
-
-## Certificate hashing
-
-The verifier recomputes the certificate's content hash in the browser: canonical JSON identical
-to Python's `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`, then
-SHA-256 (`src/lib/canonical.ts`). Numbers keep their source text and are re-printed the way
-Python would (ints as ints, floats in `repr` form), so an edited document only changes the hash
-where its content changed. **Forge it** raises the CGPA by 1.00 to show an INVALID verdict.
+`scripts/run_queries.mjs` loads the seed with the same loader the browser worker uses and runs each
+named query with its default parameters; `scripts/verify.py` compares the rows with Python's.
 
 ## Source layout
 
 ```
-src/engine/     relate worker, client, seed loader, graph fingerprint
-src/lib/        canonical JSON + SHA-256, formatting (₹ in Indian grouping), read-only guard
-src/components/ Graph (SVG layered layout with path highlighting), Panel + Cypher drawer,
-                Console, Lookup (id box + presets)
-src/tabs/       BatchTab, StudentTab, CertificateTab
-scripts/        sync-data, run_queries (parity), export_seed, gen-synthetic-seed
+src/engine/      Relate worker, client, seed loader, graph fingerprint
+src/lib/         explorer context + useNamedQuery, hash routes, row types (the query contract),
+                 visual vocabulary (label colours and shapes, severities, step states), formatting
+src/components/  Panel + Cypher drawer, Console, ForceGraph (d3-force + SVG), Graph (layered SVG),
+                 AppHeader, AppPicker, badges and chips
+src/screens/     Dashboard, Explore, CaseFile, Timeline, WorkflowCompare
+scripts/         sync-data, run_queries (parity)
 ```
 
-Fonts are Atkinson Hyperlegible Next and Mono, self-hosted through `@fontsource-variable`
-(no font CDN). The only other runtime dependencies are React and `@relate/relate-wasm`.
+The graph explorer and the case-file drawing use `d3-force` for the physics and React for the SVG. Node
+colours are a categorical palette checked for colour-vision separation on this background; every label
+also has its own shape, and every status colour comes with a word, so nothing is told by colour alone.
+Fonts are Atkinson Hyperlegible Next and Mono, self-hosted through `@fontsource-variable` (no font CDN).
+
+## Keyboard
+
+- Tab through nodes in either drawing; **Enter** selects, **E** expands (explorer), **Esc** clears.
+- Application picker: type to filter, **↑ ↓** to move, **Enter** to open, **Esc** to close.
+- Query console: **Ctrl + Enter** runs, **Esc** closes.
 
 ## Deploying to GitHub Pages
 
-`.github/workflows/pages.yml` runs on pushes to `main` that touch `web/` or `data/` (or by hand):
-it lints and builds `web/`, then publishes `web/dist` with `actions/upload-pages-artifact` and
-`actions/deploy-pages`. Set the repository's Pages source to **GitHub Actions** once. The build
-uses relative asset URLs, so it works under any `/<repo>/` sub-path.
-
-The first visit downloads about 3 MB gzipped, almost all of it the relate engine (7.3 MB,
-2.7 MB gzipped); the seed is 2.8 MB (0.2 MB gzipped). Load takes about 1 to 2 s on a laptop,
-most of it building the graph.
+`.github/workflows/pages.yml` lints and builds `web/`, then publishes `web/dist`. The build uses relative
+asset URLs, so it works under any `/<repo>/` sub-path.

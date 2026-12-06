@@ -1,4 +1,4 @@
-// Free-form, read-only Cypher against the loaded cycle, in a side sheet.
+// Free-form, read-only Cypher against the loaded TraceGraph store, in a side sheet.
 import { useEffect, useRef, useState } from 'react';
 import type { QueryResult } from '../engine/client.ts';
 import { ms } from '../lib/format.ts';
@@ -61,7 +61,7 @@ export function Console({ initialCypher, initialParams, onClose }: ConsoleProps)
       const res = await engine.query(cypher, params);
       if (wroteSomething(res.envelope.stats)) {
         await engine.reload();
-        setError('That statement wrote to the graph, so the cycle was reloaded from the seed. The console is read-only.');
+        setError('That statement wrote to the graph, so the graph was reloaded from the seed. The console is read-only.');
         setResult(null);
       } else {
         setResult(res);
@@ -78,6 +78,7 @@ export function Console({ initialCypher, initialParams, onClose }: ConsoleProps)
   const t = env?.timings;
   return (
     <aside className="console" role="dialog" aria-modal="false" aria-labelledby="console-title">
+      <div className="console-inner">
       <header className="console-head">
         <h2 id="console-title">Query console</h2>
         <button type="button" className="ghost" onClick={onClose}>
@@ -85,8 +86,8 @@ export function Console({ initialCypher, initialParams, onClose }: ConsoleProps)
         </button>
       </header>
       <p className="console-note">
-        Read-only Cypher on the in-browser engine, against the cycle loaded above. Statements that would write are
-        refused.
+        Read-only Cypher on the in-browser Relate engine, against the same graph every panel reads. Start from any
+        named query, change it, run it. Statements that would write are refused.
       </p>
       <label className="field">
         <span>Start from a named query</span>
@@ -139,7 +140,7 @@ export function Console({ initialCypher, initialParams, onClose }: ConsoleProps)
             value={paramsText}
             rows={3}
             spellCheck={false}
-            placeholder='{"student_id": "STU-0142"}'
+            placeholder='{"app_id": "SCH-1024"}'
             onChange={(e) => setParamsText(e.target.value)}
           />
         </label>
@@ -188,6 +189,7 @@ export function Console({ initialCypher, initialParams, onClose }: ConsoleProps)
           </div>
         </div>
       )}
+      </div>
     </aside>
   );
 }

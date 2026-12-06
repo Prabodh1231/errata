@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "errata"
+name = "tracegraph"
 version = "0.1.0"
-description = "Academic provenance, blast-radius and escrow redress engine on one sealed Relate graph file per exam cycle"
+description = "Who did what, when, under which rule, and what it affected: an organisation's workflows on one sealed Relate graph"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -19,8 +19,8 @@ mcp = ["mcp>=2.3,<3"]
 dev = ["pytest>=8", "mcp>=2.3,<3"]
 
 [project.scripts]
-errata = "errata.cli:main"
-errata-mcp = "errata.mcp_server:main"
+tracegraph = "tracegraph.cli:main"
+tracegraph-mcp = "tracegraph.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

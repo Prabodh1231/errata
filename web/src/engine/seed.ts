@@ -26,7 +26,7 @@ const CREATE_RELS =
   'CREATE (a)-[r:$(row.t)]->(b) SET r = row.p';
 
 // relate's JSON-codec graph.json tags non-JSON values ({"__type": "date", "value": "2026-01-15"});
-// a map can't be a property, so keep the ISO text, as scripts/export_seed.py does.
+// a map can't be a property, so keep the ISO text.
 function plain(props: Record<string, unknown> | undefined): Record<string, unknown> {
   if (!props) return {};
   let out: Record<string, unknown> | null = null;

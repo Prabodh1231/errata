@@ -11,12 +11,14 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "run-queries": "node scripts/run_queries.mjs public/data/exam_cycle_2026.seed.json public/data/queries.json ../.verify/wasm.json"
+    "run-queries": "node scripts/run_queries.mjs public/data/kvu_2026.seed.json public/data/queries.json ../.verify/wasm.json"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "@relate/relate-wasm": "^1.5.0",
+    "@types/d3-force": "^3.0.10",
+    "d3-force": "^3.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

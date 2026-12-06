@@ -1,4 +1,5 @@
 // Display formatting. Money is INR with Indian digit grouping (₹2,50,000).
+// Timestamps are ISO-8601 UTC ("2026-07-03T06:10:00Z") and are shown in UTC, as stored.
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 const count = new Intl.NumberFormat('en-IN');
@@ -14,15 +15,17 @@ export function ms(n: number | undefined | null): string {
   return `${n.toFixed(2)} ms`;
 }
 
-export function seconds(n: unknown): string {
-  if (typeof n !== 'number') return '—';
-  if (n >= 120) return `${(n / 60).toFixed(1)} min`;
-  return `${Number.isInteger(n) ? n : n.toFixed(1)} s`;
+/** Day counts come from Cypher with one decimal: 89.5 -> "89.5 days", 1 -> "1 day". */
+export function days(n: unknown, unit = true): string {
+  if (typeof n !== 'number' || Number.isNaN(n)) return '—';
+  const text = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  if (!unit) return text;
+  return `${text} ${n === 1 ? 'day' : 'days'}`;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "2026-06-07T10:50:00" -> "7 Jun 2026, 10:50" (local wall time as stored; no zone shift). */
+/** "2026-07-03T06:10:00Z" -> "3 Jul 2026, 06:10" (UTC, as stored; no zone shift). */
 export function when(iso: unknown, withTime = true): string {
   if (typeof iso !== 'string') return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(iso);
@@ -31,34 +34,34 @@ export function when(iso: unknown, withTime = true): string {
   return withTime && m[4] ? `${date}, ${m[4]}:${m[5]}` : date;
 }
 
-export const gpa = (n: unknown): string => (typeof n === 'number' ? n.toFixed(2) : '—');
+/** "2026-07-03T06:10:00Z" -> "3 Jul" (short, for dense lists). */
+export function dayMonth(iso: unknown): string {
+  if (typeof iso !== 'string') return '—';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : iso;
+}
+
+/** "2026-07-03T06:10:00Z" -> "06:10 UTC". */
+export function clock(iso: unknown): string {
+  if (typeof iso !== 'string') return '';
+  const m = /T(\d{2}):(\d{2})/.exec(iso);
+  return m ? `${m[1]}:${m[2]} UTC` : '';
+}
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 
-/** "Rohit Desai (STF-C03)" -> {name: "Rohit Desai", id: "STF-C03"} */
-export function staffRef(s: string): { name: string; id: string | null } {
-  const m = /^(.*) \(([^)]+)\)$/.exec(s);
-  return m ? { name: m[1], id: m[2] } : { name: s, id: null };
-}
-
-export const STATUS_WORDS: Record<string, string> = {
-  AWARDED: 'awarded',
-  NOT_AWARDED: 'not awarded',
-  OFFERED: 'offered',
-  NOT_OFFERED: 'not offered',
-  CLEARED: 'cleared',
-  BLOCKED: 'blocked',
-};
-export const statusWord = (s: unknown) => (typeof s === 'string' ? (STATUS_WORDS[s] ?? s.toLowerCase()) : '—');
-
-export const FAULT_WORDS: Record<string, string> = {
-  INSTITUTE: 'Institute fault',
-  STUDENT: 'Student fault',
-  NONE: 'No fault found',
-};
-export const ORIGIN_WORDS: Record<string, string> = {
-  STUDENT: 'Filed by the student',
-  AUTO_BATCH: 'Opened by the batch rollup',
-};
-
 export const short = (hash: unknown, n = 12) => (typeof hash === 'string' ? `${hash.slice(0, n)}…` : '—');
+
+/** Lists from Cypher may be null; give an array. */
+export const list = <T>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
+
+/** Truthy flags from Cypher (true, 1, "true"). */
+export const flag = (v: unknown): boolean => v === true || v === 1 || v === 'true';
+
+/** A property value as text for the properties panel. */
+export function propText(v: unknown): string {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return JSON.stringify(v);
+}

@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "errata": {
+    "tracegraph": {
       "type": "stdio",
       "command": "python",
-      "args": ["-m", "errata.mcp_server", "--store", "./data/exam_cycle_2026.rl"],
+      "args": ["-m", "tracegraph.mcp_server", "--store", "./data/kvu_2026.rl"],
       "env": {
         "PYTHONPATH": "src"
       }
@@ -11,7 +11,7 @@
     "relate": {
       "type": "stdio",
       "command": "relate",
-      "args": ["serve", "--mcp", "stdio", "--database", "./data/exam_cycle_2026.rl", "--read-only"],
+      "args": ["serve", "--mcp", "stdio", "--database", "./data/kvu_2026.rl", "--read-only"],
       "env": {
         "DO_NOT_TRACK": "1"
       }

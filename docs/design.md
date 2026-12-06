@@ -52,7 +52,7 @@ Nobody commits; the lead commits. Do not touch files you don't own.
 | `Action` | `ACT-SCH-1024-02` | `kind`, `at`, `subject_id` (app or case id), `from_status`, `to_status`, `reason`, `note`, `amount` (DISBURSE only) |
 | `Document` | `DOC-4481` | `kind` (INCOME_CERT, MARKSHEET, BANK_PROOF, ID_PROOF, FEE_RECEIPT, MEDICAL_CERT, ALLOTMENT_LETTER), `sha256`, `ref_no`, `issued_by`, `holder_name` |
 | `Decision` | `DEC-0101` | `outcome` (APPROVED, REJECTED), `at`, `amount`, `basis` |
-| `Policy` | `POL-FIN-07` | `kind` (SLA, DOCUMENTS, APPROVAL, SEGREGATION, CONDUCT), `clause` (text), `threshold_amount`, `min_approvers`, `applies_to` (workflow id or `ALL`) |
+| `Policy` | `POL-FIN-07` | `kind` (SLA, DOCUMENTS, APPROVAL, SEGREGATION, CONDUCT, ELIGIBILITY), `clause` (text), `threshold_amount`, `min_approvers`, `applies_to` (workflow id or `ALL`) |
 | `Workflow` | `WF-SCH` | `app_type`, `sla_days` (end-to-end), `version` |
 | `WorkflowStep` | `WF-SCH-3` | `code`, `seq`, `role`, `dept_id`, `sla_days`, `required` (bool), `min_amount` (absent, or: step required only when application `amount > min_amount`) |
 | `Absence` | `ABS-0005` | `kind` (MEDICAL, EARNED, TRAINING), `starts_at`, `ends_at` |
@@ -79,7 +79,7 @@ Action `name` example: `"Verify documents · SCH-1024"`. Application `name`: `"S
 (Action)-[:SUPPORTED_BY]->(Document)
 (Action)-[:PRODUCED]->(Decision)<-[:MADE]-(Employee)
 (Decision)-[:DECIDES]->(Application)          (Decision)-[:CITES]->(Policy)
-(Student)-[:UPLOADED {at}]->(Document)<-[:HAS_DOCUMENT]-(Application)
+(Student)-[:UPLOADED {at, app_id}]->(Document)<-[:HAS_DOCUMENT]-(Application)   // app_id: the application it was uploaded for
 (Case)-[:CONCERNS]->(Application|Document)    (Case)-[:INVOLVES]->(Employee)
 (Student|Employee)-[:RAISED]->(Case)
 ```
@@ -101,7 +101,7 @@ Policies (12, ids fixed for the ones named): POL-GEN-01 service-level timelines 
 
 ### Scale (approximate; exact numbers come out of the generator and get pinned in tests)
 
-1 organization, 6 departments, 40 employees, 200 students, ~260 applications (SCH 70, REF 40, HST 50, TRN 45, BON 30, REV 25), ~40 cases, ~1,100 actions, ~350 documents, ~210 decisions, 12 policies, 6 workflows, 28 workflow steps, ~15 absences. Applications submitted 2026-06-01 … 2026-09-25.
+1 organization, 6 departments, 40 employees, 200 students, ~260 applications (SCH 70, REF 40, HST 50, TRN 45, BON 30, REV 25), ~40 cases, ~1,100 actions, ~350 documents, ~210 decisions, 12 policies, 6 workflows, 26 workflow steps (the step lists above), ~15 absences. Applications submitted 2026-06-01 … 2026-09-25.
 
 Background ("noise") must be realistic: most applications complete within SLA; some complete late (Finance's FINANCE_APPROVAL on refunds runs slow, avg above SLA); some are RETURNed for a missing/unreadable document with a recorded `reason` and then RESUBMITted (legitimate deviations, shown as info, never flagged as problems); ~10 % rejected with a REJECT action, a REJECTED Decision and a cited policy; recent ones still open within SLA; most absences have COVERED_BY; most complaints are RESOLVED. Shared handlers across applications are normal (the same clerk verifies many files).
 
@@ -145,7 +145,7 @@ Definitions used below:
 - **step wait (completed)**: days from the previous action in the app's `NEXT_ACTION` chain to the action at that step. **step wait (open)**: days from the latest action to `$as_of`.
 - **overdue (open app at its waiting step)**: open step wait > step `sla_days`.
 
-1. `dashboard_kpis(as_of)` → 1 row: `applications, open_applications, overdue_applications, completed_applications, rejected_applications, open_cases, cases, actions, documents, employees, departments, median_days_to_close`. (`overdue_applications`: open and days since `submitted_at` > workflow `sla_days`.)
+1. `dashboard_kpis(as_of)` → 1 row: `applications, open_applications, overdue_applications, completed_applications, rejected_applications, open_cases, cases, actions, documents, employees, departments, median_days_to_close`. (`overdue_applications`: open and days since `submitted_at` > workflow `sla_days`. `completed_applications`: closed with status COMPLETED, or APPROVED for hostel allotments, whose last step is the decision.)
 2. `department_load(as_of)` → rows: `dept_id, department, employees, open_items, overdue_items, completed_steps, avg_step_days, late_steps` (open/overdue by holder's department; completed by step's OWNED_BY department). Order `overdue_items DESC, dept_id`.
 3. `bottleneck_employees(as_of)` → rows for employees holding ≥ 1 open app: `emp_id, name, role, dept_id, department, holding, overdue, oldest_days, app_ids, absent_uncovered`. Order `overdue DESC, holding DESC, emp_id`.
 4. `bottleneck_steps(as_of)` → rows per WorkflowStep (except SUBMIT): `workflow_id, workflow, step_id, step_code, step_name, dept_id, department, sla_days, completed, avg_days, max_days, late, waiting_now, waiting_overdue`. Order `late + waiting_overdue DESC, step_id`.
@@ -171,7 +171,7 @@ Definitions used below:
    - `SKIPPED` — required, not done, a later step was done.
    - `WAITING` / `OVERDUE` — the waiting step of an open app (days = open step wait).
    - `NOT_REACHED` — required, not done, nothing later done (closed early, e.g. rejected, or still ahead of the waiting step).
-10. `application_graph(app_id)` → edge rows: `from_id, from_label, from_name, rel_type, to_id, to_label, to_name`. The app's neighbourhood for a focused drawing: SUBMITTED, FOLLOWS, AFFECTED (+ the actions), PERFORMED (+ actors), AT_STEP, HANDED_TO, SUPPORTED_BY, HAS_DOCUMENT, UPLOADED (all uploaders of the app's documents — shows other students on a shared file), PRODUCED, MADE, DECIDES, CITES, CONCERNS (cases), TOOK (absences of holders overlapping the holding period), WORKS_IN (actors' departments), NEXT_ACTION. Distinct edges, ordered by `rel_type, from_id, to_id`.
+10. `application_graph(app_id)` → edge rows: `from_id, from_label, from_name, rel_type, to_id, to_label, to_name`. The app's neighbourhood for a focused drawing: SUBMITTED, FOLLOWS, AFFECTED (+ the actions), PERFORMED (+ actors), AT_STEP, HANDED_TO, SUPPORTED_BY, HAS_DOCUMENT, UPLOADED (all uploaders of the app's documents — shows other students on a shared file), PRODUCED, MADE, DECIDES, CITES, CONCERNS (cases), TOOK (absences of holders overlapping the holding period), WORKS_IN (departments of employees who acted on or held the file), NEXT_ACTION. Distinct edges, ordered by `rel_type, from_id, to_id`.
 11. `shared_documents()` → rows: `doc_id, name, kind, ref_no, holder_name, students, student_ids, student_names, app_ids, verified_by_ids, verified_by_names`. Only docs uploaded by > 1 student. Expected: 1 row, DOC-4481.
 12. `document_impact(doc_id)` → one row per application having the doc: `app_id, student_id, student_name, uploaded_at, status, amount, verified_by_ids, verified_by_names, decision_outcomes, decided_by_names, disbursed_amount, disbursed_at, case_ids`. Order `app_id`.
 13. `uncovered_absences(as_of)` → rows for absences with no COVERED_BY: `absence_id, emp_id, name, department, kind, starts_at, ends_at, days, held, held_app_ids`. Order `held DESC, absence_id`. Expected: EMP-017's first (held ≥ 8, includes SCH-1024), EMP-040's with held 0.

@@ -1,40 +1,30 @@
-// Errata explorer: the sealed exam cycle, loaded into relate (WASM) in a worker,
-// explored through the same named Cypher queries the CLI and MCP server run.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+// TraceGraph: an organisation's applications, actions, documents, decisions, policies and
+// workflows in one Relate graph, loaded into relate (WASM) in a worker and explored
+// through the same named Cypher queries the CLI and MCP server run.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppPicker } from './components/AppPicker.tsx';
 import { Console } from './components/Console.tsx';
 import { createEngine, type Engine, type LoadStats } from './engine/client.ts';
-import { ExplorerContext, type Explorer, type NamedQuery, type Tab } from './lib/explorer.ts';
-import { ms, num, short } from './lib/format.ts';
-import { BatchTab } from './tabs/BatchTab.tsx';
-import { CertificateTab } from './tabs/CertificateTab.tsx';
-import { StudentTab } from './tabs/StudentTab.tsx';
+import { ExplorerContext, type Explorer, type NamedQuery } from './lib/explorer.ts';
+import { ms, num, short, when } from './lib/format.ts';
+import { DEFAULT_ROUTE, hashOf, hrefOf, readHash, type Route, type Screen } from './lib/route.ts';
+import { CaseFile } from './screens/CaseFile.tsx';
+import { Dashboard } from './screens/Dashboard.tsx';
+import { Explore } from './screens/Explore.tsx';
+import { Timeline } from './screens/Timeline.tsx';
+import { WorkflowCompare } from './screens/WorkflowCompare.tsx';
 
-const STEM = './data/exam_cycle_2026';
+const STEM = './data/kvu_2026';
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'batch', label: 'Batch blast radius & escrow' },
-  { id: 'student', label: 'Student explain' },
-  { id: 'cert', label: 'Certificate verifier' },
+const GLOBAL_SCREENS: { id: Screen; label: string }[] = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'explore', label: 'Graph explorer' },
 ];
-
-interface Route {
-  tab: Tab;
-  batch: string;
-  student: string;
-  cert: string;
-}
-
-const DEFAULT_ROUTE: Route = { tab: 'batch', batch: 'BATCH-CS204-B3', student: 'STU-0142', cert: 'CERT-2026-0142' };
-
-function readHash(prev: Route): Route {
-  const m = /^#\/(batch|student|cert)(?:\/(.+))?$/.exec(location.hash);
-  if (!m) return prev;
-  const tab = m[1] as Tab;
-  const id = m[2] ? decodeURIComponent(m[2]) : prev[tab];
-  return { ...prev, tab, [tab]: id };
-}
-
-const hashOf = (r: Route) => `#/${r.tab}/${encodeURIComponent(r[r.tab])}`;
+const APP_SCREENS: { id: Screen; label: string }[] = [
+  { id: 'case', label: 'Case file' },
+  { id: 'timeline', label: 'Timeline' },
+  { id: 'workflow', label: 'Workflow' },
+];
 
 async function firstToken(url: string): Promise<string | null> {
   try {
@@ -54,14 +44,21 @@ interface Loaded {
   fileSha: string | null;
 }
 
+const TITLES: Record<Screen, string> = {
+  dashboard: 'Dashboard',
+  explore: 'Graph explorer',
+  case: 'Case file',
+  timeline: 'Timeline',
+  workflow: 'Workflow comparison',
+};
+
 export default function App() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [route, setRoute] = useState<Route>(() => readHash(DEFAULT_ROUTE));
+  const [route, setRoute] = useState<Route>(() => readHash(location.hash, DEFAULT_ROUTE));
   const [consoleDraft, setConsoleDraft] = useState<{ cypher: string; params: Record<string, unknown>; n: number } | null>(
     null,
   );
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     const e = createEngine(`${STEM}.seed.json`);
@@ -87,23 +84,30 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setRoute((r) => readHash(r));
+    if (!location.hash) history.replaceState(null, '', hashOf(DEFAULT_ROUTE));
+    const onHash = () => setRoute((r) => readHash(location.hash, r));
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const navigate = useCallback((next: Route) => {
-    setRoute(next);
-    if (location.hash !== hashOf(next)) history.pushState(null, '', hashOf(next));
-  }, []);
+  useEffect(() => {
+    const id = route.screen === 'dashboard' ? null : route.screen === 'explore' ? route.node : route.app;
+    document.title = `${id ? `${id} · ` : ''}${TITLES[route.screen]} · TraceGraph`;
+  }, [route]);
 
-  const go = useCallback(
-    (tab: Tab, id: string) => {
-      navigate({ ...route, tab, [tab]: id });
-      window.scrollTo({ top: 0 });
+  const pickApp = useCallback(
+    (appId: string) => {
+      const screen = route.screen === 'timeline' || route.screen === 'workflow' ? route.screen : 'case';
+      location.hash = hrefOf(screen, appId);
     },
-    [navigate, route],
+    [route.screen],
   );
+
+  const asOf = useMemo(() => {
+    if (!loaded) return null;
+    for (const q of loaded.queries.values()) if (typeof q.params.as_of === 'string') return q.params.as_of;
+    return null;
+  }, [loaded]);
 
   const explorer = useMemo<Explorer | null>(
     () =>
@@ -111,85 +115,106 @@ export default function App() {
         ? {
             engine: loaded.engine,
             queries: loaded.queries,
-            go,
+            asOf,
             openConsole: (cypher, params = {}) => setConsoleDraft((d) => ({ cypher, params, n: (d?.n ?? 0) + 1 })),
           }
         : null,
-    [loaded, go],
+    [loaded, asOf],
   );
-
-  const onTabKey = (e: KeyboardEvent, i: number) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (i + step + TABS.length) % TABS.length;
-    navigate({ ...route, tab: TABS[next].id });
-    tabRefs.current[next]?.focus();
-  };
 
   return (
     <div className="app">
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header className="masthead">
         <div className="brand">
-          <h1>Errata</h1>
-          <p>
-            Every correction to an exam result, traced through the graph. Kaveri Valley University (synthetic), May
-            2026 examinations.
-          </p>
+          <a className="wordmark" href={hrefOf('dashboard')} aria-label="TraceGraph dashboard">
+            <Mark />
+            <span>TraceGraph</span>
+          </a>
+          <p className="tagline">Understand the connections. Reconstruct the events. Establish accountability.</p>
         </div>
-        <button
-          type="button"
-          className="ghost console-open"
-          disabled={!explorer}
-          onClick={() => explorer?.openConsole('MATCH (n)\nRETURN labels(n)[0] AS label, count(*) AS nodes\nORDER BY nodes DESC')}
-        >
-          Query console
-        </button>
-        <CycleFacts loaded={loaded} failure={failure} />
+        <div className="mast-actions">
+          <button
+            type="button"
+            className="ghost console-open"
+            disabled={!explorer}
+            onClick={() =>
+              explorer?.openConsole('MATCH (n)\nRETURN labels(n)[0] AS label, count(*) AS nodes\nORDER BY nodes DESC, label')
+            }
+          >
+            <span aria-hidden="true" className="console-glyph">
+              {'>_'}
+            </span>
+            Query console
+          </button>
+        </div>
+        <GraphFacts loaded={loaded} failure={failure} asOf={asOf} />
       </header>
 
+      <nav className="nav" aria-label="Screens">
+        <ul className="nav-group">
+          {GLOBAL_SCREENS.map((s) => (
+            <li key={s.id}>
+              <a
+                className="nav-link"
+                href={s.id === 'dashboard' ? hrefOf('dashboard') : hrefOf('explore', route.node)}
+                aria-current={route.screen === s.id ? 'page' : undefined}
+              >
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="nav-app">
+          <span className="nav-app-label" id="app-picker-label">
+            Application
+          </span>
+          {explorer ? (
+            <ExplorerContext.Provider value={explorer}>
+              <AppPicker value={route.app} onPick={pickApp} labelledBy="app-picker-label" />
+            </ExplorerContext.Provider>
+          ) : (
+            <span className="picker-button placeholder">{route.app}</span>
+          )}
+          <ul className="nav-group">
+            {APP_SCREENS.map((s) => (
+              <li key={s.id}>
+                <a className="nav-link" href={hrefOf(s.id, route.app)} aria-current={route.screen === s.id ? 'page' : undefined}>
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </nav>
+
       {failure && (
-        <p className="error load-error" role="alert">
-          The exam cycle did not load: {failure}. Reload the page; if it keeps failing, run{' '}
-          <code>npm run build</code> again so the data files are in place.
-        </p>
+        <div className="error load-error" role="alert">
+          <strong>The graph did not load.</strong> {failure}
+          <p>
+            Reload the page. If it keeps failing, rebuild the site (<code>npm --prefix web run build</code>) so the data files
+            in <code>web/public/data/</code> are in place.
+          </p>
+        </div>
       )}
 
       {!explorer && !failure && (
-        <p className="loading" role="status">
-          Loading the exam cycle into relate, running as WebAssembly in your browser. Nothing is sent anywhere.
-        </p>
+        <div className="loading" role="status">
+          <p>Loading Kaveri Valley University into Relate, running as WebAssembly in your browser.</p>
+          <p className="muted small">Nothing is sent anywhere: the graph, the queries and the engine all run on this page.</p>
+        </div>
       )}
 
       {explorer && (
         <ExplorerContext.Provider value={explorer}>
-          <nav className="tabs" role="tablist" aria-label="Views">
-            {TABS.map((t, i) => (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  tabRefs.current[i] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`tab-${t.id}`}
-                aria-selected={route.tab === t.id}
-                aria-controls={`view-${t.id}`}
-                tabIndex={route.tab === t.id ? 0 : -1}
-                className="tab"
-                onClick={() => navigate({ ...route, tab: t.id })}
-                onKeyDown={(e) => onTabKey(e, i)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
-          <main id={`view-${route.tab}`} role="tabpanel" aria-labelledby={`tab-${route.tab}`}>
-            {route.tab === 'batch' && <BatchTab batchId={route.batch} onLoad={(id) => navigate({ ...route, batch: id })} />}
-            {route.tab === 'student' && (
-              <StudentTab studentId={route.student} onLoad={(id) => navigate({ ...route, student: id })} />
-            )}
-            {route.tab === 'cert' && <CertificateTab certRef={route.cert} onLoad={(id) => navigate({ ...route, cert: id })} />}
+          <main id="main" tabIndex={-1}>
+            {route.screen === 'dashboard' && <Dashboard />}
+            {route.screen === 'explore' && <Explore key={route.node} startId={route.node} />}
+            {route.screen === 'case' && <CaseFile key={route.app} appId={route.app} />}
+            {route.screen === 'timeline' && <Timeline key={route.app} appId={route.app} />}
+            {route.screen === 'workflow' && <WorkflowCompare key={route.app} appId={route.app} />}
           </main>
           {consoleDraft && (
             <Console
@@ -204,26 +229,53 @@ export default function App() {
 
       <footer className="foot">
         <p>
-          All people, marks and money here are synthetic. The graph is data/exam_cycle_2026.rl, exported to JSON and
-          loaded into an in-memory relate store; every panel runs a named query from src/errata/queries.py, shown in its
-          Cypher drawer.
+          <strong>Synthetic data.</strong> Kaveri Valley University and every person, application, document and amount here
+          are fictional, generated from a fixed seed. Findings are rule-based leads for review, not proof of misconduct:
+          they say what was recorded and what has no record.
+        </p>
+        <p>
+          The graph is <code>data/kvu_2026.rl</code>, exported to JSON and loaded into an in-memory Relate store in your
+          browser. Every panel runs a named query from <code>src/tracegraph/queries.py</code>, shown in its Cypher drawer.
+          Built with AI assistance (Claude Code); no AI runs on this page.
         </p>
       </footer>
     </div>
   );
 }
 
-function CycleFacts({ loaded, failure }: { loaded: Loaded | null; failure: string | null }) {
-  if (!loaded) return <dl className="cycle-facts pending">{failure ? null : <div><dt>Graph</dt><dd>loading</dd></div>}</dl>;
+function Mark() {
+  return (
+    <svg className="mark" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+      <path d="M6 19 L13 7 L20 15" className="mark-line" />
+      <circle cx="6" cy="19" r="3.2" className="mark-a" />
+      <circle cx="13" cy="7" r="3.2" className="mark-b" />
+      <circle cx="20" cy="15" r="3.2" className="mark-c" />
+    </svg>
+  );
+}
+
+function GraphFacts({ loaded, failure, asOf }: { loaded: Loaded | null; failure: string | null; asOf: string | null }) {
+  if (!loaded) {
+    return (
+      <dl className="graph-facts pending-facts">
+        {failure ? null : (
+          <div>
+            <dt>Graph</dt>
+            <dd>loading…</dd>
+          </div>
+        )}
+      </dl>
+    );
+  }
   const { stats, fingerprint, fileSha } = loaded;
   const total = stats.initMs + stats.fetchMs + stats.fingerprintMs + stats.loadMs;
   const fpState = !fingerprint || !stats.graphSha256 ? 'unknown' : fingerprint === stats.graphSha256 ? 'match' : 'mismatch';
   return (
-    <dl className="cycle-facts">
+    <dl className="graph-facts">
       <div>
         <dt>Graph</dt>
         <dd>
-          {num(stats.nodes)} nodes, {num(stats.relationships)} relationships
+          {num(stats.nodes)} nodes · {num(stats.relationships)} relationships
         </dd>
       </div>
       <div>
@@ -239,26 +291,28 @@ function CycleFacts({ loaded, failure }: { loaded: Loaded | null; failure: strin
       </div>
       <div>
         <dt>Fingerprint</dt>
-        <dd title={fingerprint ?? undefined}>
-          <code>{short(fingerprint ?? stats.graphSha256, 16)}</code>{' '}
+        <dd title={`computed in the browser: ${stats.graphSha256 ?? 'n/a'}\nkvu_2026.fingerprint: ${fingerprint ?? 'n/a'}`}>
+          <code>{short(stats.graphSha256 ?? fingerprint, 12)}</code>{' '}
           <span className={`fp ${fpState}`}>
-            {fpState === 'match'
-              ? 'matches the sealed store'
-              : fpState === 'mismatch'
-                ? 'does not match the sealed store'
-                : 'not checked'}
+            {fpState === 'match' ? '✓ matches the sealed store' : fpState === 'mismatch' ? '✕ does not match the sealed store' : 'not checked'}
           </span>
         </dd>
       </div>
       <div>
-        <dt>Store file</dt>
+        <dt>Store</dt>
         <dd title={fileSha ?? undefined}>
-          exam_cycle_2026.rl <code>{short(fileSha, 12)}</code>
+          kvu_2026.rl <code>{short(fileSha, 10)}</code>
         </dd>
       </div>
+      {asOf && (
+        <div>
+          <dt>Snapshot</dt>
+          <dd title="Every waiting time is measured at this moment, so answers never drift">{when(asOf)} UTC</dd>
+        </div>
+      )}
       <div>
         <dt>Engine</dt>
-        <dd>relate {stats.engineVersion}, WebAssembly</dd>
+        <dd>Relate {stats.engineVersion} · WebAssembly</dd>
       </div>
     </dl>
   );

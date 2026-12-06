@@ -54,14 +54,14 @@ function normalize(text: string): Envelope {
  *
  * The WASM build cannot open a .rl file (it opens only `:memory:` and
  * `opfs://<name>`, whose on-disk layout differs from the .rl container), so the
- * graph ships as a JSON seed exported from the .rl (scripts/export_seed.py)
+ * graph ships as a JSON seed exported from the .rl (scripts/generate.py writes it)
  * and is bulk-loaded with UNWIND. Swap this function if relate ever adds a
  * .rl/URL open to the browser build.
  */
 async function loadGraph(url: string): Promise<LoadStats> {
   if (/\.rl(\?|#|$)/i.test(url)) {
     throw new Error(
-      'the relate WASM build cannot open .rl files; export a JSON seed with web/scripts/export_seed.py',
+      'the relate WASM build cannot open .rl files; load the JSON seed that scripts/generate.py writes',
     );
   }
   await engineReady;

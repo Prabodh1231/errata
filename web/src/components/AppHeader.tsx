@@ -9,13 +9,6 @@ import { words } from '../lib/vocab.ts';
 import { IdLink, Pending, StatusBadge } from './Bits.tsx';
 import { Panel } from './Panel.tsx';
 
-const SCREEN_LINKS: { id: Screen; label: string }[] = [
-  { id: 'case', label: 'Case file' },
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'workflow', label: 'Workflow' },
-  { id: 'explore', label: 'Explore in graph' },
-];
-
 export function AppHeader({
   appId,
   run,
@@ -35,10 +28,12 @@ export function AppHeader({
   const s = first(run);
   const open = s ? s.closed_at == null : false;
   const overdue = s ? flag(s.overdue) : false;
+  // The coloured tab along the top of the file: overdue, open, completed, or anything else.
+  const tab = !s ? '' : open ? (overdue ? ' tab-overdue' : ' tab-open') : s.status === 'COMPLETED' ? ' tab-done' : '';
 
   return (
     <Panel
-      className="app-header"
+      className={`app-header${tab}`}
       runs={[run as Run<unknown>, ...extraRuns]}
       title={
         <>
@@ -47,13 +42,11 @@ export function AppHeader({
         </>
       }
       actions={
-        <nav className="ah-links" aria-label={`Views of ${appId}`}>
-          {SCREEN_LINKS.map((l) => (
-            <a key={l.id} href={hrefOf(l.id, appId)} aria-current={l.id === screen ? 'page' : undefined}>
-              {l.label}
-            </a>
-          ))}
-        </nav>
+        screen !== 'explore' && (
+          <a className="ghost ah-explore" href={hrefOf('explore', appId)}>
+            Explore in graph
+          </a>
+        )
       }
     >
       {run.status === 'loading' && <Pending lines={2} />}

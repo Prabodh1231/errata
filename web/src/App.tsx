@@ -123,123 +123,129 @@ export default function App() {
   );
 
   return (
-    <div className="app">
+    <>
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="masthead">
-        <div className="brand">
-          <a className="wordmark" href={hrefOf('dashboard')} aria-label="TraceGraph dashboard">
-            <Mark />
-            <span>TraceGraph</span>
-          </a>
-          <p className="tagline">Understand the connections. Reconstruct the events. Establish accountability.</p>
-        </div>
-        <div className="mast-actions">
-          <button
-            type="button"
-            className="ghost console-open"
-            disabled={!explorer}
-            onClick={() =>
-              explorer?.openConsole('MATCH (n)\nRETURN labels(n)[0] AS label, count(*) AS nodes\nORDER BY nodes DESC, label')
-            }
-          >
-            <span aria-hidden="true" className="console-glyph">
-              {'>_'}
-            </span>
-            Query console
-          </button>
-        </div>
-        <GraphFacts loaded={loaded} failure={failure} asOf={asOf} />
-      </header>
-
-      <nav className="nav" aria-label="Screens">
-        <ul className="nav-group">
-          {GLOBAL_SCREENS.map((s) => (
-            <li key={s.id}>
-              <a
-                className="nav-link"
-                href={s.id === 'dashboard' ? hrefOf('dashboard') : hrefOf('explore', route.node)}
-                aria-current={route.screen === s.id ? 'page' : undefined}
-              >
-                {s.label}
+      <div className="topbar">
+        <div className="wrap">
+          <header className="masthead">
+            <div className="brand">
+              <a className="wordmark" href={hrefOf('dashboard')} aria-label="TraceGraph dashboard">
+                <Mark />
+                <span>TraceGraph</span>
               </a>
-            </li>
-          ))}
-        </ul>
-        <div className="nav-app">
-          <span className="nav-app-label" id="app-picker-label">
-            Application
-          </span>
-          {explorer ? (
-            <ExplorerContext.Provider value={explorer}>
-              <AppPicker value={route.app} onPick={pickApp} labelledBy="app-picker-label" />
-            </ExplorerContext.Provider>
-          ) : (
-            <span className="picker-button placeholder">{route.app}</span>
-          )}
-          <ul className="nav-group">
-            {APP_SCREENS.map((s) => (
-              <li key={s.id}>
-                <a className="nav-link" href={hrefOf(s.id, route.app)} aria-current={route.screen === s.id ? 'page' : undefined}>
-                  {s.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </nav>
+              <p className="tagline">Understand the connections. Reconstruct the events. Establish accountability.</p>
+            </div>
+            <div className="mast-actions">
+              <button
+                type="button"
+                className="ghost console-open"
+                disabled={!explorer}
+                onClick={() =>
+                  explorer?.openConsole('MATCH (n)\nRETURN labels(n)[0] AS label, count(*) AS nodes\nORDER BY nodes DESC, label')
+                }
+              >
+                <span aria-hidden="true" className="console-glyph">
+                  {'>_'}
+                </span>
+                Query console
+              </button>
+            </div>
+            <GraphFacts loaded={loaded} failure={failure} asOf={asOf} />
+          </header>
 
-      {failure && (
-        <div className="error load-error" role="alert">
-          <strong>The graph did not load.</strong> {failure}
+          <nav className="nav" aria-label="Screens">
+            <ul className="nav-group">
+              {GLOBAL_SCREENS.map((s) => (
+                <li key={s.id}>
+                  <a
+                    className="nav-link"
+                    href={s.id === 'dashboard' ? hrefOf('dashboard') : hrefOf('explore', route.node)}
+                    aria-current={route.screen === s.id ? 'page' : undefined}
+                  >
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <div className="nav-app">
+              <span className="nav-app-label" id="app-picker-label">
+                Application
+              </span>
+              {explorer ? (
+                <ExplorerContext.Provider value={explorer}>
+                  <AppPicker value={route.app} onPick={pickApp} labelledBy="app-picker-label" />
+                </ExplorerContext.Provider>
+              ) : (
+                <span className="picker-button placeholder">{route.app}</span>
+              )}
+              <ul className="nav-group">
+                {APP_SCREENS.map((s) => (
+                  <li key={s.id}>
+                    <a className="nav-link" href={hrefOf(s.id, route.app)} aria-current={route.screen === s.id ? 'page' : undefined}>
+                      {s.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </nav>
+        </div>
+      </div>
+
+      <div className="app wrap">
+        {failure && (
+          <div className="error load-error" role="alert">
+            <strong>The graph did not load.</strong> {failure}
+            <p>
+              Reload the page. If it keeps failing, rebuild the site (<code>npm --prefix web run build</code>) so the data files
+              in <code>web/public/data/</code> are in place.
+            </p>
+          </div>
+        )}
+
+        {!explorer && !failure && (
+          <div className="loading" role="status">
+            <p>Loading Kaveri Valley University into Relate, running as WebAssembly in your browser.</p>
+            <p className="muted small">Nothing is sent anywhere: the graph, the queries and the engine all run on this page.</p>
+          </div>
+        )}
+
+        {explorer && (
+          <ExplorerContext.Provider value={explorer}>
+            <main id="main" tabIndex={-1}>
+              {route.screen === 'dashboard' && <Dashboard />}
+              {route.screen === 'explore' && <Explore key={route.node} startId={route.node} />}
+              {route.screen === 'case' && <CaseFile key={route.app} appId={route.app} />}
+              {route.screen === 'timeline' && <Timeline key={route.app} appId={route.app} />}
+              {route.screen === 'workflow' && <WorkflowCompare key={route.app} appId={route.app} />}
+            </main>
+            {consoleDraft && (
+              <Console
+                key={consoleDraft.n}
+                initialCypher={consoleDraft.cypher}
+                initialParams={consoleDraft.params}
+                onClose={() => setConsoleDraft(null)}
+              />
+            )}
+          </ExplorerContext.Provider>
+        )}
+
+        <footer className="foot">
           <p>
-            Reload the page. If it keeps failing, rebuild the site (<code>npm --prefix web run build</code>) so the data files
-            in <code>web/public/data/</code> are in place.
+            <strong>Synthetic data.</strong> Kaveri Valley University and every person, application, document and amount here
+            are fictional, generated from a fixed seed. Findings are rule-based leads for review, not proof of misconduct:
+            they say what was recorded and what has no record.
           </p>
-        </div>
-      )}
-
-      {!explorer && !failure && (
-        <div className="loading" role="status">
-          <p>Loading Kaveri Valley University into Relate, running as WebAssembly in your browser.</p>
-          <p className="muted small">Nothing is sent anywhere: the graph, the queries and the engine all run on this page.</p>
-        </div>
-      )}
-
-      {explorer && (
-        <ExplorerContext.Provider value={explorer}>
-          <main id="main" tabIndex={-1}>
-            {route.screen === 'dashboard' && <Dashboard />}
-            {route.screen === 'explore' && <Explore key={route.node} startId={route.node} />}
-            {route.screen === 'case' && <CaseFile key={route.app} appId={route.app} />}
-            {route.screen === 'timeline' && <Timeline key={route.app} appId={route.app} />}
-            {route.screen === 'workflow' && <WorkflowCompare key={route.app} appId={route.app} />}
-          </main>
-          {consoleDraft && (
-            <Console
-              key={consoleDraft.n}
-              initialCypher={consoleDraft.cypher}
-              initialParams={consoleDraft.params}
-              onClose={() => setConsoleDraft(null)}
-            />
-          )}
-        </ExplorerContext.Provider>
-      )}
-
-      <footer className="foot">
-        <p>
-          <strong>Synthetic data.</strong> Kaveri Valley University and every person, application, document and amount here
-          are fictional, generated from a fixed seed. Findings are rule-based leads for review, not proof of misconduct:
-          they say what was recorded and what has no record.
-        </p>
-        <p>
-          The graph is <code>data/kvu_2026.rl</code>, exported to JSON and loaded into an in-memory Relate store in your
-          browser. Every panel runs a named query from <code>src/tracegraph/queries.py</code>, shown in its Cypher drawer.
-          Built with AI assistance (Claude Code); no AI runs on this page.
-        </p>
-      </footer>
-    </div>
+          <p>
+            The graph is <code>data/kvu_2026.rl</code>, exported to JSON and loaded into an in-memory Relate store in your
+            browser. Every panel runs a named query from <code>src/tracegraph/queries.py</code>, shown in its Cypher drawer.
+            Built with AI assistance (Claude Code); no AI runs on this page.
+          </p>
+        </footer>
+      </div>
+    </>
   );
 }
 
@@ -273,6 +279,10 @@ function GraphFacts({ loaded, failure, asOf }: { loaded: Loaded | null; failure:
   return (
     <dl className="graph-facts">
       <div>
+        <dt>Engine</dt>
+        <dd>Relate {stats.engineVersion} · WebAssembly</dd>
+      </div>
+      <div>
         <dt>Graph</dt>
         <dd>
           {num(stats.nodes)} nodes · {num(stats.relationships)} relationships
@@ -283,16 +293,13 @@ function GraphFacts({ loaded, failure, asOf }: { loaded: Loaded | null; failure:
         <dd
           title={`engine start ${ms(stats.initMs)}, download ${ms(stats.fetchMs)}, fingerprint ${ms(stats.fingerprintMs)}, graph build ${ms(stats.loadMs)}`}
         >
-          {ms(total)}{' '}
-          <span className="muted">
-            (engine {ms(stats.initMs)}, download {ms(stats.fetchMs)}, build {ms(stats.loadMs)})
-          </span>
+          {ms(total)}
         </dd>
       </div>
       <div>
         <dt>Fingerprint</dt>
         <dd title={`computed in the browser: ${stats.graphSha256 ?? 'n/a'}\nkvu_2026.fingerprint: ${fingerprint ?? 'n/a'}`}>
-          <code>{short(stats.graphSha256 ?? fingerprint, 12)}</code>{' '}
+          <code>{short(stats.graphSha256 ?? fingerprint, 10)}</code>{' '}
           <span className={`fp ${fpState}`}>
             {fpState === 'match' ? '✓ matches the sealed store' : fpState === 'mismatch' ? '✕ does not match the sealed store' : 'not checked'}
           </span>
@@ -301,7 +308,7 @@ function GraphFacts({ loaded, failure, asOf }: { loaded: Loaded | null; failure:
       <div>
         <dt>Store</dt>
         <dd title={fileSha ?? undefined}>
-          kvu_2026.rl <code>{short(fileSha, 10)}</code>
+          kvu_2026.rl <code>{short(fileSha, 8)}</code>
         </dd>
       </div>
       {asOf && (
@@ -310,10 +317,6 @@ function GraphFacts({ loaded, failure, asOf }: { loaded: Loaded | null; failure:
           <dd title="Every waiting time is measured at this moment, so answers never drift">{when(asOf)} UTC</dd>
         </div>
       )}
-      <div>
-        <dt>Engine</dt>
-        <dd>Relate {stats.engineVersion} · WebAssembly</dd>
-      </div>
     </dl>
   );
 }

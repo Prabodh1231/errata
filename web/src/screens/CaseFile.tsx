@@ -29,11 +29,11 @@ const LANE_X: Record<string, number> = {
 };
 
 const LANE_LABELS = [
-  { x: 0.1, label: 'WHO' },
-  { x: 0.42, label: 'ACTIONS, IN ORDER' },
-  { x: 0.63, label: 'FILE · CASES' },
-  { x: 0.82, label: 'EVIDENCE' },
-  { x: 1, label: 'STEPS · RULES' },
+  { x: 0.1, label: 'Who' },
+  { x: 0.42, label: 'Actions, in order' },
+  { x: 0.63, label: 'File and cases' },
+  { x: 0.82, label: 'Evidence' },
+  { x: 1, label: 'Steps and rules' },
 ];
 
 const findingIds = (f: Finding) => [...list(f.evidence_ids), ...list(f.employee_ids), ...(f.policy_id ? [f.policy_id] : [])];

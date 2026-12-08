@@ -14,22 +14,25 @@ export interface LabelStyle {
   r: number;
 }
 
-// Hues: the validated dark categorical palette (eight slots, all checks pass on
-// this surface); structural labels are neutral and carry a distinct shape.
+// Hues: the light steps of the validated categorical palette (eight slots; adjacent
+// pairs pass on white). Decision takes a deeper magenta for contrast. No eight hues
+// separate in every pair, so identity never rests on colour alone: each label also has
+// its own shape, every node is captioned, and a legend sits under every drawing.
+// Structural labels are neutral and carry a distinct shape.
 export const LABELS: Record<string, LabelStyle> = {
-  Application: { label: 'Application', plural: 'Applications', colour: '#d28e05', shape: 'square', r: 13 },
-  Student: { label: 'Student', plural: 'Students', colour: '#338ced', shape: 'circle', r: 10 },
-  Employee: { label: 'Employee', plural: 'Employees', colour: '#00a888', shape: 'circle', r: 10 },
-  Action: { label: 'Action', plural: 'Actions', colour: '#9887ef', shape: 'dot', r: 7 },
-  Document: { label: 'Document', plural: 'Documents', colour: '#e76624', shape: 'square', r: 9 },
-  Decision: { label: 'Decision', plural: 'Decisions', colour: '#e24d8b', shape: 'diamond', r: 9 },
-  Case: { label: 'Case', plural: 'Cases', colour: '#eb6263', shape: 'square', r: 11 },
-  Policy: { label: 'Policy', plural: 'Policies', colour: '#0aac23', shape: 'hexagon', r: 9 },
-  Absence: { label: 'Absence', plural: 'Absences', colour: '#b48ead', shape: 'circle', r: 8 },
-  WorkflowStep: { label: 'Workflow step', plural: 'Workflow steps', colour: '#8fa6bd', shape: 'diamond', r: 7 },
-  Workflow: { label: 'Workflow', plural: 'Workflows', colour: '#8fa6bd', shape: 'hexagon', r: 10 },
-  Department: { label: 'Department', plural: 'Departments', colour: '#a89f8a', shape: 'hexagon', r: 10 },
-  Organization: { label: 'Organization', plural: 'Organizations', colour: '#a89f8a', shape: 'square', r: 12 },
+  Application: { label: 'Application', plural: 'Applications', colour: '#f2a600', shape: 'square', r: 13 },
+  Student: { label: 'Student', plural: 'Students', colour: '#257de0', shape: 'circle', r: 10 },
+  Employee: { label: 'Employee', plural: 'Employees', colour: '#00b894', shape: 'circle', r: 10 },
+  Action: { label: 'Action', plural: 'Actions', colour: '#6a4ce2', shape: 'dot', r: 7 },
+  Document: { label: 'Document', plural: 'Documents', colour: '#f47230', shape: 'square', r: 9 },
+  Decision: { label: 'Decision', plural: 'Decisions', colour: '#d6338a', shape: 'diamond', r: 9 },
+  Case: { label: 'Case', plural: 'Cases', colour: '#ec4647', shape: 'square', r: 11 },
+  Policy: { label: 'Policy', plural: 'Policies', colour: '#008a17', shape: 'hexagon', r: 9 },
+  Absence: { label: 'Absence', plural: 'Absences', colour: '#9b6b98', shape: 'circle', r: 8 },
+  WorkflowStep: { label: 'Workflow step', plural: 'Workflow steps', colour: '#6f8499', shape: 'diamond', r: 7 },
+  Workflow: { label: 'Workflow', plural: 'Workflows', colour: '#6f8499', shape: 'hexagon', r: 10 },
+  Department: { label: 'Department', plural: 'Departments', colour: '#8a8270', shape: 'hexagon', r: 10 },
+  Organization: { label: 'Organization', plural: 'Organizations', colour: '#8a8270', shape: 'square', r: 12 },
 };
 
 export const LABEL_ORDER = [
@@ -48,7 +51,7 @@ export const LABEL_ORDER = [
   'Organization',
 ];
 
-const FALLBACK: LabelStyle = { label: 'Node', plural: 'Nodes', colour: '#8a96a3', shape: 'circle', r: 8 };
+const FALLBACK: LabelStyle = { label: 'Node', plural: 'Nodes', colour: '#7d8896', shape: 'circle', r: 8 };
 
 export const labelStyle = (label: string | null | undefined): LabelStyle =>
   (label && LABELS[label]) || { ...FALLBACK, label: label ?? 'Node' };

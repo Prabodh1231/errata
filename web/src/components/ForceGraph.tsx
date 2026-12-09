@@ -4,6 +4,8 @@
 // scroll to zoom (or Ctrl + scroll where the page itself scrolls), click to select,
 // double-click to expand. Keyboard: Tab to a node, Enter selects, E expands.
 // Positions survive data changes, so expanding a node grows the drawing around it.
+// Captions are placed so they do not overlap: each tries eight spots around its node
+// (below first), and one that cannot find room is left out until its node is in focus.
 import {
   forceCollide,
   forceLink,
@@ -36,6 +38,8 @@ interface SimNode extends SimulationNodeDatum {
   label: string;
   name: string | null;
   r: number;
+  /** Index of the caption spot last used, kept so captions do not jump between frames. */
+  cap?: number;
 }
 
 interface SimLink extends SimulationLinkDatum<SimNode> {
@@ -106,6 +110,165 @@ function fitView(nodes: SimNode[], w: number, h: number, maxK = 1.5, headroom = 
   const pad = 24;
   const k = clamp(Math.min((w - pad * 2) / (x1 - x0), (h - pad * 2) / (y1 - y0)), 0.15, maxK);
   return { k, x: w / 2 - k * ((x0 + x1) / 2), y: h / 2 - k * ((y0 + y1) / 2) };
+}
+
+// ---- caption placement ----
+
+const CAPTION_PX = 10.5;
+
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+interface Spot {
+  /** Text anchor point and baseline, relative to the node centre. */
+  x: number;
+  y: number;
+  anchor: 'start' | 'middle' | 'end';
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+const captionWidths = new Map<string, number>();
+
+/** Width of a caption at CAPTION_PX, measured once the web font is in (estimated before). */
+function captionWidth(text: string, bold: boolean): number {
+  const key = `${bold ? 'b' : 'r'}${text}`;
+  const known = captionWidths.get(key);
+  if (known != null) return known;
+  if (measureCtx === undefined) measureCtx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  let w = text.length * CAPTION_PX * 0.56;
+  if (measureCtx) {
+    measureCtx.font = `${bold ? 700 : 500} ${CAPTION_PX}px 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif`;
+    w = measureCtx.measureText(text).width;
+    if (document.fonts?.status === 'loaded') captionWidths.set(key, w);
+  }
+  return w;
+}
+
+/** The eight spots a caption may take, in order of preference. */
+function spots(r: number, fs: number): Spot[] {
+  const gap = 3;
+  const below = r + gap + fs * 0.8;
+  const above = -(r + gap + fs * 0.25);
+  const side = r + gap + 1;
+  const mid = fs * 0.3;
+  return [
+    { x: 0, y: below, anchor: 'middle' },
+    { x: side, y: mid, anchor: 'start' },
+    { x: 0, y: above, anchor: 'middle' },
+    { x: -side, y: mid, anchor: 'end' },
+    { x: -r, y: below, anchor: 'start' },
+    { x: r, y: below, anchor: 'end' },
+    { x: -r, y: above, anchor: 'start' },
+    { x: r, y: above, anchor: 'end' },
+  ];
+}
+
+function spotBox(cx: number, cy: number, s: Spot, w: number, fs: number): Box {
+  const left = cx + s.x - (s.anchor === 'middle' ? w / 2 : s.anchor === 'end' ? w : 0);
+  const base = cy + s.y;
+  return { x0: left - 1.5, y0: base - fs * 0.82, x1: left + w + 1.5, y1: base + fs * 0.28 };
+}
+
+const area = (b: Box) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
+const overlap = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+
+/** A uniform grid of boxes, so each candidate spot is checked against its neighbours only. */
+class BoxGrid {
+  private cells = new Map<string, Box[]>();
+  private cell: number;
+  constructor(cell: number) {
+    this.cell = cell;
+  }
+  private each(b: Box, fn: (key: string) => void) {
+    const i0 = Math.floor(b.x0 / this.cell);
+    const i1 = Math.floor(b.x1 / this.cell);
+    const j0 = Math.floor(b.y0 / this.cell);
+    const j1 = Math.floor(b.y1 / this.cell);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) fn(`${i},${j}`);
+  }
+  add(b: Box) {
+    this.each(b, (k) => {
+      const list = this.cells.get(k);
+      if (list) list.push(b);
+      else this.cells.set(k, [b]);
+    });
+  }
+  /** Total area of `b` covered by boxes already in the grid. */
+  covered(b: Box): number {
+    const seen = new Set<Box>();
+    let sum = 0;
+    this.each(b, (k) => {
+      for (const o of this.cells.get(k) ?? []) {
+        if (seen.has(o)) continue;
+        seen.add(o);
+        sum += overlap(b, o);
+      }
+    });
+    return sum;
+  }
+}
+
+interface CaptionItem {
+  n: SimNode;
+  text: string;
+  /** Root, selected or lit: always shown, and placed first. */
+  force: boolean;
+}
+
+/**
+ * Place captions (given in priority order) so they avoid each other, every node, the
+ * "+N" badges, the lane headings and the edge of the frame. Returns a spot per node id,
+ * or null where no spot is clear enough and the caption is not forced.
+ */
+function placeCaptions(items: CaptionItem[], all: SimNode[], obstacles: Box[], fs: number, frame: Box | null) {
+  const grid = new BoxGrid(Math.max(36, fs * 4));
+  for (const n of all) {
+    const x = n.x ?? 0;
+    const y = n.y ?? 0;
+    grid.add({ x0: x - n.r - 2, y0: y - n.r - 2, x1: x + n.r + 2, y1: y + n.r + 2 });
+  }
+  for (const b of obstacles) grid.add(b);
+  const out = new Map<string, Spot | null>();
+  for (const { n, text, force } of items) {
+    const x = n.x ?? 0;
+    const y = n.y ?? 0;
+    const options = spots(n.r, fs);
+    const w = (captionWidth(text, force) * fs) / CAPTION_PX;
+    const offscreen = frame && (x < frame.x0 - 60 || x > frame.x1 + 60 || y < frame.y0 - 30 || y > frame.y1 + 30);
+    if (offscreen) {
+      out.set(n.id, options[0]);
+      continue;
+    }
+    const all8 = options.map((_, i) => i);
+    const order = n.cap != null ? [n.cap, ...all8.filter((i) => i !== n.cap)] : all8;
+    let best = -1;
+    let bestScore = Infinity;
+    let bestBox: Box | null = null;
+    for (const i of order) {
+      const b = spotBox(x, y, options[i], w, fs);
+      const outside = frame ? area(b) - overlap(b, frame) : 0;
+      const score = grid.covered(b) + outside * 2;
+      if (score < bestScore) {
+        best = i;
+        bestScore = score;
+        bestBox = b;
+      }
+      if (score < 0.5) break;
+    }
+    if (!bestBox || (!force && bestScore > area(bestBox) * 0.12)) {
+      out.set(n.id, null);
+      continue;
+    }
+    grid.add(bestBox);
+    n.cap = best;
+    out.set(n.id, options[best]);
+  }
+  return out;
 }
 
 /** Point where a link should end: the target's edge, not its centre. */
@@ -192,7 +355,7 @@ export function ForceGraph({
   useEffect(() => {
     const s = forceSimulation<SimNode, SimLink>([])
       .force('charge', forceManyBody<SimNode>().strength((n) => -190 - n.r * 8).distanceMax(480))
-      .force('collide', forceCollide<SimNode>((n) => n.r + 9).strength(0.9))
+      .force('collide', forceCollide<SimNode>((n) => n.r + 11).strength(0.9))
       .alphaDecay(0.035)
       .velocityDecay(0.38)
       .stop();
@@ -471,6 +634,38 @@ export function ForceGraph({
     return text.length > MAX_CAPTION ? `${text.slice(0, MAX_CAPTION - 1).trimEnd()}…` : text;
   };
 
+  // Where each caption goes: focused nodes first, then the better-connected ones.
+  const captionSize = textSize(CAPTION_PX);
+  const laneTop = lanes?.labels && simList.length > 0 ? Math.min(...simList.map((n) => (n.y ?? 0) - n.r)) - 26 : 0;
+  const placement = (() => {
+    const items: (CaptionItem & { rank: number; degree: number })[] = [];
+    for (const n of simList) {
+      const force = n.id === root || n.id === selected || (lit?.has(n.id) ?? false);
+      if (!captionFor(n, force)) continue;
+      const rank = n.id === root ? 0 : n.id === selected ? 1 : force ? 2 : n.label === 'Action' ? 4 : 3;
+      items.push({ n, text: captionOf(n), force, rank, degree: adjacency.get(n.id)?.size ?? 0 });
+    }
+    items.sort((a, b) => a.rank - b.rank || b.degree - a.degree || (a.n.id < b.n.id ? -1 : 1));
+    const obstacles: Box[] = [];
+    for (const n of simList) {
+      const hidden = more?.get(n.id) ?? 0;
+      if (!hidden) continue;
+      const bx = (n.x ?? 0) + n.r + 2;
+      const by = (n.y ?? 0) - n.r - 4;
+      obstacles.push({ x0: bx, y0: by - 8, x1: bx + 14 + String(hidden).length * 6.4, y1: by + 7 });
+    }
+    if (lanes?.labels) {
+      const fs = textSize(CAPTION_PX);
+      for (const l of lanes.labels) {
+        const w = (captionWidth(l.label, true) * fs) / CAPTION_PX;
+        const cx = l.x * lanes.width;
+        obstacles.push({ x0: cx - w / 2 - 2, y0: laneTop - fs, x1: cx + w / 2 + 2, y1: laneTop + fs * 0.3 });
+      }
+    }
+    const frame = width ? { x0: -view.x / view.k, y0: -view.y / view.k, x1: (width - view.x) / view.k, y1: (height - view.y) / view.k } : null;
+    return placeCaptions(items, simList, obstacles, captionSize, frame);
+  })();
+
   return (
     <div className="fgraph" ref={wrap}>
       <svg
@@ -504,7 +699,7 @@ export function ForceGraph({
                 <text
                   key={l.label}
                   x={l.x * lanes.width}
-                  y={Math.min(...simList.map((n) => (n.y ?? 0) - n.r)) - 26}
+                  y={laneTop}
                   textAnchor="middle"
                   style={{ fontSize: textSize(10.5) }}
                 >
@@ -562,7 +757,8 @@ export function ForceGraph({
               const isSel = selected === n.id;
               const isRoot = root === n.id;
               const hidden = more?.get(n.id) ?? 0;
-              const cap = captionFor(n, on || isSel || isRoot) ? captionOf(n) : null;
+              const spot = placement.get(n.id);
+              const cap = spot ? captionOf(n) : null;
               return (
                 <g
                   key={n.id}
@@ -598,8 +794,8 @@ export function ForceGraph({
                     d={shapeD(style.shape, n.r)}
                     style={{ fill: style.colour, stroke: style.colour }}
                   />
-                  {cap && (
-                    <text className="fg-caption" y={n.r + 4 + textSize(10.5)} textAnchor="middle" style={{ fontSize: textSize(10.5) }}>
+                  {cap && spot && (
+                    <text className="fg-caption" x={spot.x} y={spot.y} textAnchor={spot.anchor} style={{ fontSize: captionSize }}>
                       {cap}
                     </text>
                   )}

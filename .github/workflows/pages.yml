@@ -1,4 +1,4 @@
-# Build the Errata explorer (web/) and publish it to GitHub Pages.
+# Build the TraceGraph web app (web/) and publish it to GitHub Pages.
 # One-time setup: Settings > Pages > Source: GitHub Actions.
 name: Pages
 
@@ -38,7 +38,7 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
-      # prebuild runs sync-data: copies data/exam_cycle_2026.{fingerprint,sha256}
+      # prebuild runs sync-data: copies data/kvu_2026.{fingerprint,sha256}
       # and fails if the seed does not hash to the sealed fingerprint.
       - run: npm run build
 
